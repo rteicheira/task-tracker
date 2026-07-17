@@ -1,0 +1,63 @@
+# ─── Stage 1: dependencies ───────────────────────────────────────────────────
+FROM node:24-slim AS deps
+
+RUN npm install -g pnpm@latest
+
+WORKDIR /app
+
+# Copy workspace manifest files first (better layer caching)
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY tsconfig.base.json tsconfig.json ./
+
+# Copy all package.json files to let pnpm resolve the workspace
+COPY lib/db/package.json ./lib/db/
+COPY lib/api-zod/package.json ./lib/api-zod/
+COPY lib/api-spec/package.json ./lib/api-spec/
+COPY lib/api-client-react/package.json ./lib/api-client-react/
+COPY artifacts/api-server/package.json ./artifacts/api-server/
+COPY scripts/package.json ./scripts/
+
+RUN pnpm install --frozen-lockfile
+
+# ─── Stage 2: build ───────────────────────────────────────────────────────────
+FROM deps AS builder
+
+# Copy all source
+COPY lib/ ./lib/
+COPY artifacts/api-server/ ./artifacts/api-server/
+COPY scripts/ ./scripts/
+
+# Build libs (type declarations) then build API bundle
+RUN pnpm run typecheck:libs
+RUN pnpm --filter @workspace/api-server run build
+
+# ─── Stage 3: production runtime ─────────────────────────────────────────────
+FROM node:24-slim AS runner
+
+RUN npm install -g pnpm@latest
+
+WORKDIR /app
+
+# Only copy what's needed to run the built API
+COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
+COPY lib/db/package.json ./lib/db/
+COPY lib/api-zod/package.json ./lib/api-zod/
+COPY lib/api-spec/package.json ./lib/api-spec/
+COPY lib/api-client-react/package.json ./lib/api-client-react/
+COPY artifacts/api-server/package.json ./artifacts/api-server/
+COPY scripts/package.json ./scripts/
+
+# Install only production dependencies
+RUN pnpm install --frozen-lockfile --prod
+
+# Copy the built bundle
+COPY --from=builder /app/artifacts/api-server/dist ./artifacts/api-server/dist
+
+WORKDIR /app/artifacts/api-server
+
+ENV NODE_ENV=production
+ENV PORT=8080
+
+EXPOSE 8080
+
+CMD ["node", "--enable-source-maps", "./dist/index.mjs"]
