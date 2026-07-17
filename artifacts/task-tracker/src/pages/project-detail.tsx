@@ -22,8 +22,15 @@ import {
   DialogFooter
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
-import { Settings, Trash2, ArrowLeft, CheckCircle2 } from 'lucide-react';
-import { TaskStatus } from '@workspace/api-client-react';
+import { Settings, Trash2, ArrowLeft, CheckCircle2, Filter, X } from 'lucide-react';
+import { TaskStatus, TaskPriority } from '@workspace/api-client-react';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 const PROJECT_COLORS = [
   'hsl(45 100% 50%)', // Primary amber
@@ -41,14 +48,18 @@ export default function ProjectDetail() {
   const [, setLocation] = useLocation();
   const projectId = params?.id ? parseInt(params.id) : null;
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [priorityFilter, setPriorityFilter] = useState<string>('all');
 
   const { data: project, isLoading: isLoadingProject } = useGetProject(projectId!, {
     query: { enabled: !!projectId, queryKey: projectId ? getGetProjectQueryKey(projectId) : ['project', -1] }
   });
 
+  const taskParams: any = { projectId: projectId || undefined };
+  if (priorityFilter !== 'all') taskParams.priority = priorityFilter;
+
   const { data: tasks = [], isLoading: isLoadingTasks } = useListTasks(
-    { projectId: projectId || undefined },
-    { query: { enabled: !!projectId, queryKey: projectId ? getListTasksQueryKey({ projectId }) : ['tasks', 'project', -1] } }
+    taskParams,
+    { query: { enabled: !!projectId, queryKey: projectId ? getListTasksQueryKey(taskParams) : ['tasks', 'project', -1] } }
   );
 
   if (isLoadingProject) {
@@ -87,6 +98,36 @@ export default function ProjectDetail() {
           <Settings size={14} /> Project Settings
         </Button>
       </header>
+
+      <div className="bg-card border border-border/50 rounded-xl p-4 flex items-center gap-3">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground font-medium shrink-0">
+          <Filter size={16} />
+          Priority
+        </div>
+        <Select value={priorityFilter} onValueChange={setPriorityFilter}>
+          <SelectTrigger className="w-48 bg-background">
+            <SelectValue placeholder="All Priorities" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All Priorities</SelectItem>
+            <SelectItem value={TaskPriority.urgent}>Urgent</SelectItem>
+            <SelectItem value={TaskPriority.high}>High</SelectItem>
+            <SelectItem value={TaskPriority.medium}>Medium</SelectItem>
+            <SelectItem value={TaskPriority.low}>Low</SelectItem>
+          </SelectContent>
+        </Select>
+        {priorityFilter !== 'all' && (
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setPriorityFilter('all')}
+            className="shrink-0 text-muted-foreground hover:text-foreground"
+            title="Clear filter"
+          >
+            <X size={16} />
+          </Button>
+        )}
+      </div>
 
       <div className="space-y-6">
         <TaskQuickAdd projectId={project.id} />
