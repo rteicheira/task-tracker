@@ -1,7 +1,8 @@
 import { 
   useGetTaskSummary, 
   useGetRecentTasks, 
-  useGetOverdueTasks 
+  useGetOverdueTasks,
+  useListTasks,
 } from '@workspace/api-client-react';
 import { TaskCard } from '@/components/task-card';
 import { TaskQuickAdd } from '@/components/task-quick-add';
@@ -11,15 +12,24 @@ import {
   AlertCircle, 
   ListTodo,
   Activity,
-  CalendarClock
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { TaskStatus } from '@workspace/api-client-react';
+import { TaskStatus, TaskPriority } from '@workspace/api-client-react';
 
 export default function Dashboard() {
   const { data: summary, isLoading: isLoadingSummary } = useGetTaskSummary();
   const { data: recentTasks = [], isLoading: isLoadingRecent } = useGetRecentTasks({ limit: 5 });
   const { data: overdueTasks = [], isLoading: isLoadingOverdue } = useGetOverdueTasks();
+  const { data: urgentTasks = [], isLoading: isLoadingUrgent } = useListTasks({ priority: TaskPriority.urgent });
+
+  // Merge overdue + urgent (not done), deduplicated by id
+  const attentionTasks = (() => {
+    const seen = new Set<number>();
+    return [...overdueTasks, ...urgentTasks]
+      .filter(t => t.status !== TaskStatus.done)
+      .filter(t => { if (seen.has(t.id)) return false; seen.add(t.id); return true; });
+  })();
+  const isLoadingAttention = isLoadingOverdue || isLoadingUrgent;
 
   const completionRate = summary ? Math.round(summary.completionRate * 100) : 0;
 
@@ -110,23 +120,23 @@ export default function Dashboard() {
           <section className="space-y-4">
             <div className="flex items-center justify-between border-b border-border/50 pb-2">
               <div className="flex items-center gap-2">
-                <CalendarClock size={16} className={overdueTasks.length > 0 ? "text-destructive" : "text-muted-foreground"} />
-                <h2 className="text-lg font-semibold tracking-tight">Overdue</h2>
+                <AlertCircle size={16} className={attentionTasks.length > 0 ? "text-destructive" : "text-muted-foreground"} />
+                <h2 className="text-lg font-semibold tracking-tight">Attention Required</h2>
               </div>
               <span className="text-xs font-mono bg-secondary px-2 py-0.5 rounded text-muted-foreground">
-                {overdueTasks.length}
+                {attentionTasks.length}
               </span>
             </div>
             
             <div className="space-y-2">
-              {isLoadingOverdue ? (
+              {isLoadingAttention ? (
                 Array(2).fill(0).map((_, i) => <SkeletonTask key={i} />)
-              ) : overdueTasks.length > 0 ? (
-                overdueTasks.map(task => (
+              ) : attentionTasks.length > 0 ? (
+                attentionTasks.map(task => (
                   <TaskCard key={task.id} task={task} />
                 ))
               ) : (
-                <EmptyState message="Nothing overdue. You're on top of it." />
+                <EmptyState message="All clear. Nothing needs attention." />
               )}
             </div>
           </section>
